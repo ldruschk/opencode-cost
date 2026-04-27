@@ -1,0 +1,13 @@
+[project]
+name = "opencode-cost"
+version = "0.1.0"
+description = "Calculate DeepSeek API cost from opencode usage stats"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+opencode-cost = "opencode_usage:main"
+
+[tool.uv]
+package = true
