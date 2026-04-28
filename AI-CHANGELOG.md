@@ -1,5 +1,14 @@
 # AI Changelog
 
+## 2026-04-28 — Added MiniMax-M2.7 support
+
+- Added MiniMax-M2.7 to the model query list (`opencode-go/minimax-m2.7`)
+- Added MiniMax pricing: $0.30/M input (miss), $0.06/M input (hit), $1.20/M output
+- Generalized column labels from "DS miss/hit" to "Miss/Hit" to be model-agnostic
+- Generalized footer to show both DeepSeek and MiniMax pricing tables separately
+- Generalized context caching notes to mention both providers
+- Pricing sourced from platform.minimax.io/docs/guides/pricing-paygo
+
 ## 2026-04-27 — Initial project setup
 
 - Created `uv`-managed Python project with `pyproject.toml` under `src/opencode_usage/` layout

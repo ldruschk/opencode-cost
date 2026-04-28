@@ -15,6 +15,11 @@ MODEL_PRICING = {
         "cache_hit": 0.003625,
         "output": 0.87,
     },
+    "minimax-m2.7": {
+        "cache_miss": 0.30,
+        "cache_hit": 0.06,
+        "output": 1.20,
+    },
 }
 
 DEFAULT_HIT_RATE = 0.75
@@ -64,7 +69,7 @@ def fetch_daily_usage(
     return run_opencode_query(query)
 
 
-def calc_deepseek_cost(
+def calc_api_cost(
     model_id: str, input_tokens: int, output_tokens: int, cache_read: int,
     cache_hit_rate: float | None = None,
 ) -> dict[str, float]:
@@ -102,11 +107,11 @@ def fmt(n: int | float) -> str:
 
 
 def print_report(rows: list[dict[str, Any]], cache_hit_rate: float) -> None:
-    mixed_label = f"DS {cache_hit_rate:.0%}hit"
+    mixed_label = f"{cache_hit_rate:.0%}hit"
     sep = "-" * 148
     hdr = (
         f"{'Model':<32} {'Day':<12} {'Msgs':>5} {'Input':>10} {'Output':>10} "
-        f"{'OC cost':>9} {'DS miss':>9} {mixed_label:>9} {'DS hit':>9}"
+        f"{'OC cost':>9} {'Miss':>9} {mixed_label:>9} {'Hit':>9}"
     )
 
     print()
@@ -120,7 +125,7 @@ def print_report(rows: list[dict[str, Any]], cache_hit_rate: float) -> None:
 
     for r in rows:
         model_id = r["model"].split("/")[1]
-        ds = calc_deepseek_cost(
+        costs = calc_api_cost(
             model_id, int(r["input_tokens"]), int(r["output_tokens"]),
             int(r["cache_read_tokens"]), cache_hit_rate,
         )
@@ -129,7 +134,7 @@ def print_report(rows: list[dict[str, Any]], cache_hit_rate: float) -> None:
             model_totals[r["model"]] = {
                 "messages": 0, "input_tokens": 0, "output_tokens": 0,
                 "cache_read_tokens": 0, "opencode_cost": 0,
-                "ds_miss": 0, "ds_mixed": 0, "ds_hit": 0,
+                "cost_miss": 0, "cost_mixed": 0, "cost_hit": 0,
             }
 
         mt = model_totals[r["model"]]
@@ -138,9 +143,9 @@ def print_report(rows: list[dict[str, Any]], cache_hit_rate: float) -> None:
         mt["output_tokens"] += int(r["output_tokens"])
         mt["cache_read_tokens"] += int(r["cache_read_tokens"])
         mt["opencode_cost"] += r["opencode_cost"]
-        mt["ds_miss"] += ds["all_cache_miss"]
-        mt["ds_mixed"] += ds["mixed"]
-        mt["ds_hit"] += ds["all_cache_hit"]
+        mt["cost_miss"] += costs["all_cache_miss"]
+        mt["cost_mixed"] += costs["mixed"]
+        mt["cost_hit"] += costs["all_cache_hit"]
 
         grand["messages"] += int(r["messages"])
         grand["input_tokens"] += int(r["input_tokens"])
@@ -151,22 +156,22 @@ def print_report(rows: list[dict[str, Any]], cache_hit_rate: float) -> None:
         print(
             f"{r['model']:<32} {r['day']:<12} {r['messages']:>5} "
             f"{fmt(int(r['input_tokens'])):>10} {fmt(int(r['output_tokens'])):>10} "
-            f"${float(r['opencode_cost']):>7.4f} ${ds['all_cache_miss']:>7.4f} "
-            f"${ds['mixed']:>7.4f} ${ds['all_cache_hit']:>7.4f}"
+            f"${float(r['opencode_cost']):>7.4f} ${costs['all_cache_miss']:>7.4f} "
+            f"${costs['mixed']:>7.4f} ${costs['all_cache_hit']:>7.4f}"
         )
 
     for m, mt in model_totals.items():
         print(sep)
         model_id = m.split("/")[1]
-        ds = calc_deepseek_cost(
+        costs = calc_api_cost(
             model_id, int(mt["input_tokens"]), int(mt["output_tokens"]),
             int(mt["cache_read_tokens"]), cache_hit_rate,
         )
         print(
             f"{m:<32} {'TOTAL':<12} {mt['messages']:>5} "
             f"{fmt(int(mt['input_tokens'])):>10} {fmt(int(mt['output_tokens'])):>10} "
-            f"${float(mt['opencode_cost']):>7.4f} ${ds['all_cache_miss']:>7.4f} "
-            f"${ds['mixed']:>7.4f} ${ds['all_cache_hit']:>7.4f}"
+            f"${float(mt['opencode_cost']):>7.4f} ${costs['all_cache_miss']:>7.4f} "
+            f"${costs['mixed']:>7.4f} ${costs['all_cache_hit']:>7.4f}"
         )
 
     print(sep)
@@ -178,29 +183,34 @@ def print_report(rows: list[dict[str, Any]], cache_hit_rate: float) -> None:
     print(sep)
     print()
 
-    print(f"DeepSeek API pricing (per 1M tokens, from api-docs.deepseek.com):")
-    print()
-    for model_id, prices in MODEL_PRICING.items():
-        effective_input = (
-            cache_hit_rate * prices["cache_hit"]
-            + (1 - cache_hit_rate) * prices["cache_miss"]
-        )
-        print(f"  {model_id}:")
-        print(f"    Input (cache miss): ${prices['cache_miss']}")
-        print(f"    Input (cache hit):  ${prices['cache_hit']}")
-        print(f"    Output:             ${prices['output']}")
-        print(f"    Effective (at {cache_hit_rate:.0%} hit): ${round(effective_input, 6)}")
-    print()
+    for provider_label, models_group in (("DeepSeek", ["deepseek-v4-flash", "deepseek-v4-pro"]),
+                                          ("MiniMax", ["minimax-m2.7"])):
+        print(f"{provider_label} API pricing (per 1M tokens):")
+        print()
+        for model_id in models_group:
+            if model_id not in MODEL_PRICING:
+                continue
+            prices = MODEL_PRICING[model_id]
+            effective_input = (
+                cache_hit_rate * prices["cache_hit"]
+                + (1 - cache_hit_rate) * prices["cache_miss"]
+            )
+            print(f"  {model_id}:")
+            print(f"    Input (cache miss): ${prices['cache_miss']}")
+            print(f"    Input (cache hit):  ${prices['cache_hit']}")
+            print(f"    Output:             ${prices['output']}")
+            print(f"    Effective (at {cache_hit_rate:.0%} hit): ${round(effective_input, 6)}")
+        print()
     print("Cost columns:")
-    print("  DS miss  = all input at cache-miss rate (worst case)")
-    print(f"  DS {cache_hit_rate:.0%}hit = input at {cache_hit_rate:.0%} cache-hit rate (typical for agents)")
-    print("  DS hit   = all input at cache-hit rate (best case)")
+    print("  Miss = all input at cache-miss rate (worst case)")
+    print(f"  {cache_hit_rate:.0%}hit = input at {cache_hit_rate:.0%} cache-hit rate (typical for agents)")
+    print("  Hit  = all input at cache-hit rate (best case)")
     print()
 
     print("Context caching notes:")
-    print("  DeepSeek automatically caches conversation prefixes. In multi-turn")
-    print("  agent sessions, the system prompt + conversation history becomes a")
-    print("  cached prefix unit after 1-2 turns. Typical cache-hit rates:")
+    print("  DeepSeek and MiniMax automatically cache conversation prefixes. In")
+    print("  multi-turn agent sessions, the system prompt + conversation history")
+    print("  becomes a cached prefix unit after 1-2 turns. Typical cache-hit rates:")
     print("    0%:  first message in a session (nothing cached yet)")
     print("    60-80%:  after several turns (system + history cached, only new")
     print("             input and recent context miss)")
@@ -214,7 +224,7 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="Calculate DeepSeek API cost from opencode usage stats"
+        description="Calculate API cost from opencode usage stats for DeepSeek and MiniMax"
     )
     parser.add_argument("--days", type=int, default=30,
                         help="Days to look back (0 = all time, default: 30)")
@@ -225,6 +235,7 @@ def main() -> None:
     models = [
         ("opencode-go", "deepseek-v4-flash"),
         ("opencode-go", "deepseek-v4-pro"),
+        ("opencode-go", "minimax-m2.7"),
     ]
 
     rows = fetch_daily_usage(models, args.days)
