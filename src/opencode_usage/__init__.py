@@ -121,7 +121,8 @@ def print_report(rows: list[dict[str, Any]], cache_hit_rate: float) -> None:
 
     model_totals: dict[str, dict[str, float | int]] = {}
     grand = {"messages": 0, "input_tokens": 0, "output_tokens": 0,
-             "cache_read_tokens": 0, "opencode_cost": 0}
+             "cache_read_tokens": 0, "opencode_cost": 0,
+             "cost_miss": 0, "cost_mixed": 0, "cost_hit": 0}
 
     for r in rows:
         model_id = r["model"].split("/")[1]
@@ -152,6 +153,9 @@ def print_report(rows: list[dict[str, Any]], cache_hit_rate: float) -> None:
         grand["output_tokens"] += int(r["output_tokens"])
         grand["cache_read_tokens"] += int(r["cache_read_tokens"])
         grand["opencode_cost"] += r["opencode_cost"]
+        grand["cost_miss"] += costs["all_cache_miss"]
+        grand["cost_mixed"] += costs["mixed"]
+        grand["cost_hit"] += costs["all_cache_hit"]
 
         print(
             f"{r['model']:<32} {r['day']:<12} {r['messages']:>5} "
@@ -178,7 +182,8 @@ def print_report(rows: list[dict[str, Any]], cache_hit_rate: float) -> None:
     print(
         f"{'ALL MODELS':<32} {'TOTAL':<12} {grand['messages']:>5} "
         f"{fmt(int(grand['input_tokens'])):>10} {fmt(int(grand['output_tokens'])):>10} "
-        f"${float(grand['opencode_cost']):>7.4f} {'':>9} {'':>9} {'':>9}"
+        f"${float(grand['opencode_cost']):>7.4f} ${grand['cost_miss']:>7.4f} "
+        f"${grand['cost_mixed']:>7.4f} ${grand['cost_hit']:>7.4f}"
     )
     print(sep)
     print()

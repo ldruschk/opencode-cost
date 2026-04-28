@@ -1,5 +1,11 @@
 # AI Changelog
 
+## 2026-04-28 — ALL MODELS row now shows cache cost columns
+
+- Added `cost_miss`, `cost_mixed`, `cost_hit` accumulators to the grand total in `print_report()`
+- ALL MODELS summary row now displays the three cache-cost scenarios (miss/75%hit/hit) like individual model rows
+- Updated README sample output to reflect populated columns
+
 ## 2026-04-28 — Added MiniMax-M2.7 support
 
 - Added MiniMax-M2.7 to the model query list (`opencode-go/minimax-m2.7`)
